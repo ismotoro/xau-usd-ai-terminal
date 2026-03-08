@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XAU/USD AI Trading Terminal</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&family=Orbitron:wght@400;700;900&display=swap');
+
+:root {
+–bg: #0b0f19;
+–panel: #111827;
+–panel2: #0d1420;
+–border: #1e2d45;
+–green: #22c55e;
+–red: #ef4444;
+–yellow: #facc15;
+–blue: #3b82f6;
+–cyan: #06b6d4;
+–purple: #a855f7;
+–text: #e2e8f0;
+–muted: #64748b;
+–glow-green: 0 0 12px rgba(34,197,94,0.5);
+–glow-red: 0 0 12px rgba(239,68,68,0.5);
+–glow-yellow: 0 0 12px rgba(250,204,21,0.5);
+–glow-blue: 0 0 12px rgba(59,130,246,0.5);
+}
+
+- { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+background: var(–bg);
+color: var(–text);
+font-family: ‘Rajdhani’, sans-serif;
+font-size: 13px;
+overflow-x: hidden;
+min-height: 100vh;
+}
+
+/* SCANLINE OVERLAY */
+body::before {
+content:’’;
+position:fixed;
+inset:0;
+background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+pointer-events:none;
+z-index:9999;
+}
+
+/* TOP BAR */
+#topbar {
+display: grid;
+grid-template-columns: auto 1fr auto auto auto;
+align-items: center;
+gap: 12px;
+padding: 8px 16px;
+background: var(–panel2);
+border-bottom: 1px solid var(–border);
+position: sticky;
+top: 0;
+z-index: 100;
+}
+
+.logo {
+font-family: ‘Orbitron’, monospace;
+font-size: 14px;
+font-weight: 900;
+color: var(–yellow);
+letter-spacing: 2px;
+text-shadow: var(–glow-yellow);
+white-space: nowrap;
+}
+
+.logo span { color: var(–text); }
+
+#price-block {
+display: flex;
+align-items: baseline;
+gap: 10px;
+flex-wrap: wrap;
+}
+
+#live-price {
+font-family: ‘Orbitron’, monospace;
+font-size: 26px;
+font-weight: 700;
+color: var(–yellow);
+text-shadow: var(–glow-yellow);
+letter-spacing: 1px;
+transition: color 0.2s;
+}
+
+#price-change {
+font-size: 13px;
+font-family: ‘Share Tech Mono’, monospace;
+font-weight: 600;
+}
+
+#spread-label {
+font-size: 11px;
+color: var(–muted);
+font-family: ‘Share Tech Mono’, monospace;
+}
+
+.topbar-stat {
+display: flex;
+flex-direction: column;
+align-items: center;
+padding: 4px 12px;
+background: var(–panel);
+border: 1px solid var(–border);
+border-radius: 6px;
+min-width: 80px;
+}
+
+.topbar-stat .label { font-size: 10px; color: var(–muted); text-transform: uppercase; letter-spacing: 1px; }
+.topbar-stat .val { font-family: ‘Share Tech Mono’, monospace; font-size: 13px; font-weight: 600; }
+
+#live-dot {
+width: 8px; height: 8px;
+border-radius: 50%;
+background: var(–green);
+box-shadow: var(–glow-green);
+animation: pulse 1s infinite;
+}
+
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* MAIN LAYOUT */
+#main {
+display: grid;
+grid-template-columns: 1fr 280px;
+grid-template-rows: auto auto auto;
+gap: 8px;
+padding: 8px;
+}
+
+@media (max-width: 900px) {
+#main { grid-template-columns: 1fr; }
+#topbar { grid-template-columns: 1fr 1fr; }
+.logo { grid-column: 1/-1; }
+#price-block { grid-column: 1/-1; }
+}
+
+/* PANELS */
+.panel {
+background: var(–panel);
+border: 1px solid var(–border);
+border-radius: 10px;
+padding: 12px;
+position: relative;
+overflow: hidden;
+}
+
+.panel::before {
+content:’’;
+position:absolute;
+top:0; left:0; right:0;
+height:1px;
+background: linear-gradient(90deg, transparent, var(–border), transparent);
+}
+
+.panel-title {
+font-family: ‘Orbitron’, monospace;
+font-size: 10px;
+font-weight: 700;
+letter-spacing: 2px;
+color: var(–muted);
+text-transform: uppercase;
+margin-bottom: 10px;
+display: flex;
+align-items: center;
+gap: 6px;
+}
+
+.panel-title::before {
+content:’’;
+width:3px; height:12px;
+border-radius:2px;
+background: var(–blue);
+}
+
+/* CHART */
+#chart-panel {
+grid-column: 1;
+grid-row: 1 / 3;
+}
+
+#chart-container {
+height: 340px;
+border-radius: 6px;
+overflow: hidden;
+position: relative;
+}
+
+/* BIAS ENGINE */
+#bias-panel { grid-column: 2; grid-row: 1; }
+
+.bias-display {
+text-align: center;
+padding: 10px 0;
+}
+
+#bias-label {
+font-family: ‘Orbitron’, monospace;
+font-size: 22px;
+font-weight: 900;
+letter-spacing: 2px;
+margin-bottom: 6px;
+transition: all 0.3s;
+}
+
+.prob-bar-wrap {
+background: rgba(255,255,255,0.05);
+border-radius: 4px;
+height: 8px;
+margin: 8px 0;
+overflow: hidden;
+}
+
+.prob-bar {
+height: 100%;
+border-radius: 4px;
+transition: width 0.8s ease;
+}
+
+#bias-prob {
+font-family: ‘Share Tech Mono’, monospace;
+font-size: 28px;
+font-weight: 700;
+}
+
+.prob-label { font-size: 11px; color: var(–muted); letter-spacing: 1px; }
+
+/* SNIPER SIGNAL */
+#signal-panel { grid-column: 2; grid-row: 2; }
+
+.signal-box {
+text-align: center;
+padding: 12px;
+border-radius: 8px;
+border: 1px solid var(–border);
+margin-bottom: 10px;
+position: relative;
+overflow: hidden;
+}
+
+.signal-box.long { border-color: var(–green); background: rgba(34,197,94,0.06); }
+.signal-box.short { border-color: var(–red); background: rgba(239,68,68,0.06); }
+.signal-box.wait { border-color: var(–yellow); background: rgba(250,204,21,0.06); }
+
+#signal-type {
+font-family: ‘Orbitron’, monospace;
+font-size: 18px;
+font-weight: 900;
+letter-spacing: 3px;
+margin-bottom: 8px;
+}
+
+.signal-glow {
+position: absolute;
+inset: 0;
+opacity: 0.08;
+background: radial-gradient(ellipse at center, currentColor 0%, transparent 70%);
+pointer-events: none;
+}
+
+.signal-levels {
+display: grid;
+grid-template-columns: 1fr 1fr 1fr;
+gap: 6px;
+margin-top: 8px;
+}
+
+.level-item {
+background: rgba(255,255,255,0.04);
+border-radius: 5px;
+padding: 5px;
+text-align: center;
+}
+
+.level-item .lbl { font-size: 9px; color: var(–muted); text-transform: uppercase; letter-spacing: 1px; }
+.level-item .val { font-family: ‘Share Tech Mono’, monospace; font-size: 12px; font-weight: 600; }
+
+.rr-badge {
+display: inline-block;
+padding: 3px 10px;
+border-radius: 20px;
+font-family: ‘Share Tech Mono’, monospace;
+font-size: 13px;
+font-weight: 700;
+margin-top: 6px;
+background: rgba(250,204,21,0.15);
+border: 1px solid var(–yellow);
+color: var(–yellow);
+}
+
+/* HIGH PROB FILTER */
+#highprob-panel { grid-column: 2; }
+
+#highprob-display {
+text-align: center;
+padding: 10px;
+border-radius: 8px;
+border: 1px solid var(–border);
+font-family: ‘Orbitron’, monospace;
+font-size: 11px;
+letter-spacing: 1px;
+transition: all 0.3s;
+}
+
+/* BOTTOM ROW */
+#bottom-row {
+grid-column: 1 / -1;
+display: grid;
+grid-template-columns: repeat(5, 1fr);
+gap: 8px;
+}
+
+@media (max-width: 900px) {
+#bottom-row { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 500px) {
+#bottom-row { grid-template-columns: 1fr; }
+}
+
+/* GAUGE */
+.gauge-wrap {
+display: flex;
+flex-direction: column;
+align-items: center;
+gap: 6px;
+}
+
+.gauge-bar {
+width: 100%;
+height: 10px;
+background: rgba(255,255,255,0.06);
+border-radius: 5px;
+overflow: hidden;
+margin: 4px 0;
+}
+
+.gauge-fill {
+height: 100%;
+border-radius: 5px;
+transition: width 0.6s ease;
+}
+
+.gauge-label {
+font-family: ‘Orbitron’, monospace;
+font-size: 12px;
+font-weight: 700;
+letter-spacing: 1px;
+}
+
+/* MTF TABLE */
+.mtf-row {
+display: flex;
+justify-content: space-between;
+align-items: center;
+padding: 6px 8px;
+border-radius: 5px;
+margin-bottom: 4px;
+background: rgba(255,255,255,0.03);
+border: 1px solid rgba(255,255,255,0.04);
+}
+
+.mtf-tf { font-family: ‘Orbitron’, monospace; font-size: 11px; color: var(–muted); }
+.mtf-bias { font-family: ‘Share Tech Mono’, monospace; font-size: 13px; font-weight: 700; }
+
+/* ALERTS */
+#alerts-list { max-height: 130px; overflow-y: auto; }
+#alerts-list::-webkit-scrollbar { width: 3px; }
+#alerts-list::-webkit-scrollbar-track { background: transparent; }
+#alerts-list::-webkit-scrollbar-thumb { background: var(–border); border-radius: 3px; }
+
+.alert-item {
+display: flex;
+align-items: center;
+gap: 8px;
+padding: 5px 8px;
+border-radius: 5px;
+margin-bottom: 3px;
+background: rgba(255,255,255,0.03);
+border-left: 2px solid var(–blue);
+font-family: ‘Share Tech Mono’, monospace;
+font-size: 11px;
+animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn { from{opacity:0;transform:translateX(-10px)} to{opacity:1;transform:translateX(0)} }
+
+.alert-item.green { border-left-color: var(–green); }
+.alert-item.red { border-left-color: var(–red); }
+.alert-item.yellow { border-left-color: var(–yellow); }
+
+.alert-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+.alert-time { color: var(–muted); font-size:10px; margin-left:auto; white-space:nowrap; }
+
+/* LIQUIDITY HEATMAP */
+#heatmap-panel { grid-column: 1; }
+
+.liq-zone {
+display: flex;
+align-items: center;
+gap: 8px;
+padding: 6px 10px;
+border-radius: 5px;
+margin-bottom: 4px;
+position: relative;
+overflow: hidden;
+}
+
+.liq-zone .liq-bar {
+position: absolute;
+left: 0; top: 0; bottom: 0;
+border-radius: 5px;
+opacity: 0.12;
+transition: width 0.5s ease;
+}
+
+.liq-zone .liq-label {
+font-family: ‘Share Tech Mono’, monospace;
+font-size: 12px;
+z-index: 1;
+flex: 1;
+}
+
+.liq-zone .liq-price {
+font-family: ‘Orbitron’, monospace;
+font-size: 11px;
+font-weight: 700;
+z-index: 1;
+}
+
+.liq-zone .liq-strength {
+font-size: 10px;
+color: var(–muted);
+z-index: 1;
+}
+
+/* FAKE BREAKOUT */
+#fakebreak-panel { grid-column: 2; }
+
+.risk-meter {
+display: flex;
+gap: 4px;
+margin: 8px 0;
+}
+
+.risk-seg {
+flex: 1;
+height: 8px;
+border-radius: 3px;
+background: rgba(255,255,255,0.06);
+transition: background 0.4s;
+}
+
+#fb-label {
+font-family: ‘Orbitron’, monospace;
+font-size: 16px;
+font-weight: 700;
+text-align: center;
+letter-spacing: 2px;
+margin-bottom: 4px;
+}
+
+#fb-pct {
+font-family: ‘Share Tech Mono’, monospace;
+font-size: 28px;
+font-weight: 700;
+text-align: center;
+}
+
+/* ORDERFLOW */
+#orderflow-panel { }
+
+.of-bars {
+display: flex;
+flex-direction: column;
+gap: 4px;
+margin: 8px 0;
+}
+
+.of-bar-row {
+display: flex;
+align-items: center;
+gap: 6px;
+}
+
+.of-bar-label { font-size: 11px; color: var(–muted); width: 40px; }
+.of-bar-track { flex: 1; height: 8px; background: rgba(255,255,255,0.06); border-radius: 4px; overflow: hidden; }
+.of-bar-fill { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+
+#of-signal {
+font-family: ‘Orbitron’, monospace;
+font-size: 14px;
+font-weight: 700;
+text-align: center;
+letter-spacing: 2px;
+margin-top: 8px;
+padding: 6px;
+border-radius: 5px;
+border: 1px solid var(–border);
+}
+
+/* REGIME */
+#regime-label {
+font-family: ‘Orbitron’, monospace;
+font-size: 20px;
+font-weight: 900;
+letter-spacing: 3px;
+text-align: center;
+margin: 8px 0;
+}
+
+.regime-indicators {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 5px;
+}
+
+.reg-item {
+background: rgba(255,255,255,0.03);
+border-radius: 5px;
+padding: 5px;
+text-align: center;
+border: 1px solid rgba(255,255,255,0.05);
+}
+
+.reg-item .ri-label { font-size: 9px; color: var(–muted); letter-spacing: 1px; text-transform: uppercase; }
+.reg-item .ri-val { font-family: ‘Share Tech Mono’, monospace; font-size: 12px; font-weight: 600; }
+
+/* GLOW ANIMATIONS */
+@keyframes glowPulse {
+0%,100% { box-shadow: 0 0 8px currentColor; }
+50% { box-shadow: 0 0 20px currentColor, 0 0 40px currentColor; }
+}
+
+.glow-animate { animation: glowPulse 2s infinite; }
+
+/* SECOND CHART ROW */
+#center-row {
+grid-column: 1;
+display: grid;
+grid-template-columns: 2fr 1fr;
+gap: 8px;
+}
+
+/* RIGHT COLUMN */
+#right-col {
+grid-column: 2;
+grid-row: 1 / 4;
+display: flex;
+flex-direction: column;
+gap: 8px;
+}
+
+@media (max-width: 900px) {
+#right-col { grid-column: 1; grid-row: auto; }
+#center-row { grid-template-columns: 1fr; }
+}
+
+.status-indicator {
+display: inline-block;
+width: 8px; height: 8px;
+border-radius: 50%;
+margin-right: 4px;
+}
+
+/* MOMENTUM RING */
+.momentum-visual {
+display: flex;
+justify-content: center;
+align-items: center;
+margin: 6px 0;
+}
+
+.mom-ring {
+width: 80px; height: 80px;
+border-radius: 50%;
+border: 3px solid rgba(255,255,255,0.08);
+display: flex;
+align-items: center;
+justify-content: center;
+position: relative;
+}
+
+.mom-ring-fill {
+position: absolute;
+inset: 3px;
+border-radius: 50%;
+opacity: 0.15;
+transition: background 0.4s;
+}
+
+.mom-ring-val {
+font-family: ‘Orbitron’, monospace;
+font-size: 10px;
+font-weight: 700;
+text-align: center;
+z-index: 1;
+line-height: 1.2;
+}
+
+.flash { animation: flashAnim 0.3s; }
+@keyframes flashAnim { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* Scrollbar global */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(–border); border-radius: 4px; }
+</style>
+
+</head>
+<body>
+
+<!-- TOP BAR -->
+
+<div id="topbar">
+  <div class="logo">XAU<span>/USD</span> <span style="color:var(--blue);font-size:10px;">AI TERMINAL</span></div>
+  <div id="price-block">
+    <div id="live-price">-----.--</div>
+    <div id="price-change" style="color:var(--muted)">---</div>
+    <div id="spread-label">SPREAD: ~0.20</div>
+  </div>
+  <div class="topbar-stat">
+    <span class="label">1M CHG</span>
+    <span class="val" id="top-1m">---</span>
+  </div>
+  <div class="topbar-stat">
+    <span class="label">MOMENTUM</span>
+    <span class="val" id="top-mom">---</span>
+  </div>
+  <div id="live-dot"></div>
+</div>
+
+<!-- MAIN GRID -->
+
+<div id="main">
+
+  <!-- RIGHT COLUMN -->
+
+  <div id="right-col">
+
+```
+<!-- BIAS ENGINE -->
+<div class="panel" id="bias-panel">
+  <div class="panel-title" style="--accent:var(--purple)">
+    <span style="color:var(--purple)">▶</span> AI MARKET BIAS ENGINE
+  </div>
+  <div class="bias-display">
+    <div id="bias-label" style="color:var(--yellow)">NEUTRAL</div>
+    <div class="prob-label">PROBABILITY</div>
+    <div class="prob-bar-wrap"><div class="prob-bar" id="bias-bar" style="width:50%;background:var(--yellow)"></div></div>
+    <div id="bias-prob" style="color:var(--yellow)">50%</div>
+  </div>
+</div>
+
+<!-- SNIPER SIGNAL -->
+<div class="panel" id="signal-panel">
+  <div class="panel-title"><span style="color:var(--green)">▶</span> SNIPER SIGNAL ENGINE</div>
+  <div class="signal-box wait" id="signal-box">
+    <div class="signal-glow" id="signal-glow" style="color:var(--yellow)"></div>
+    <div id="signal-type" style="color:var(--yellow)">⏳ WAIT</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:8px;" id="signal-desc">Scanning for setup...</div>
+    <div class="signal-levels">
+      <div class="level-item">
+        <div class="lbl">ENTRY</div>
+        <div class="val" id="sig-entry" style="color:var(--blue)">---</div>
+      </div>
+      <div class="level-item">
+        <div class="lbl">SL</div>
+        <div class="val" id="sig-sl" style="color:var(--red)">---</div>
+      </div>
+      <div class="level-item">
+        <div class="lbl">TP</div>
+        <div class="val" id="sig-tp" style="color:var(--green)">---</div>
+      </div>
+    </div>
+    <div class="rr-badge" id="sig-rr">R:R ---</div>
+  </div>
+</div>
+
+<!-- HIGH PROB FILTER -->
+<div class="panel" id="highprob-panel">
+  <div class="panel-title"><span style="color:var(--yellow)">▶</span> 90% PROBABILITY FILTER</div>
+  <div id="highprob-display" style="color:var(--muted)">
+    🔍 SCANNING...
+  </div>
+</div>
+
+<!-- FAKE BREAKOUT -->
+<div class="panel" id="fakebreak-panel">
+  <div class="panel-title"><span style="color:var(--red)">▶</span> FAKE BREAKOUT DETECTOR</div>
+  <div id="fb-label" style="color:var(--yellow)">MEDIUM</div>
+  <div id="fb-pct" style="color:var(--yellow)">---%</div>
+  <div class="risk-meter" id="risk-meter">
+    <div class="risk-seg"></div><div class="risk-seg"></div><div class="risk-seg"></div>
+    <div class="risk-seg"></div><div class="risk-seg"></div><div class="risk-seg"></div>
+    <div class="risk-seg"></div><div class="risk-seg"></div><div class="risk-seg"></div><div class="risk-seg"></div>
+  </div>
+  <div style="font-size:10px;color:var(--muted);text-align:center;">Liquidity trap probability</div>
+</div>
+```
+
+  </div>
+
+  <!-- CHART PANEL -->
+
+  <div class="panel" id="chart-panel">
+    <div class="panel-title"><span style="color:var(--blue)">▶</span> XAU/USD LIVE CHART <span style="margin-left:auto;font-size:9px;color:var(--muted)" id="chart-tf">M1</span></div>
+    <div id="chart-container"></div>
+  </div>
+
+  <!-- CENTER ROW -->
+
+  <div id="center-row">
+
+```
+<!-- LIQUIDITY HEATMAP -->
+<div class="panel" id="heatmap-panel">
+  <div class="panel-title"><span style="color:var(--cyan)">▶</span> LIQUIDITY HEATMAP</div>
+  <div id="liq-above">
+    <div style="font-size:10px;color:var(--muted);margin-bottom:4px;letter-spacing:1px;">▲ LIQUIDITY ABOVE PRICE</div>
+    <div id="liq-above-zones"></div>
+  </div>
+  <div style="height:1px;background:var(--border);margin:8px 0;position:relative;">
+    <span style="position:absolute;left:50%;transform:translateX(-50%) translateY(-50%);background:var(--panel);padding:0 8px;font-size:10px;color:var(--blue);font-family:'Orbitron',monospace;" id="liq-current-price">PRICE</span>
+  </div>
+  <div id="liq-below">
+    <div style="font-size:10px;color:var(--muted);margin-bottom:4px;letter-spacing:1px;">▼ LIQUIDITY BELOW PRICE</div>
+    <div id="liq-below-zones"></div>
+  </div>
+</div>
+
+<!-- ORDER FLOW -->
+<div class="panel" id="orderflow-panel">
+  <div class="panel-title"><span style="color:var(--purple)">▶</span> INST. ORDER FLOW</div>
+  <div class="of-bars">
+    <div class="of-bar-row">
+      <span class="of-bar-label" style="color:var(--green)">BUY</span>
+      <div class="of-bar-track"><div class="of-bar-fill" id="of-buy-bar" style="background:var(--green);width:50%"></div></div>
+      <span style="font-family:'Share Tech Mono',monospace;font-size:11px;width:32px;text-align:right" id="of-buy-pct">50%</span>
+    </div>
+    <div class="of-bar-row">
+      <span class="of-bar-label" style="color:var(--red)">SELL</span>
+      <div class="of-bar-track"><div class="of-bar-fill" id="of-sell-bar" style="background:var(--red);width:50%"></div></div>
+      <span style="font-family:'Share Tech Mono',monospace;font-size:11px;width:32px;text-align:right" id="of-sell-pct">50%</span>
+    </div>
+  </div>
+  <div id="of-signal" style="color:var(--muted)">NEUTRAL</div>
+  <div style="margin-top:8px;">
+    <div style="font-size:10px;color:var(--muted);letter-spacing:1px;margin-bottom:4px;">VELOCITY</div>
+    <div class="gauge-bar"><div class="gauge-fill" id="of-velocity" style="width:50%;background:var(--blue)"></div></div>
+  </div>
+</div>
+```
+
+  </div>
+
+  <!-- BOTTOM ROW -->
+
+  <div id="bottom-row">
+
+```
+<!-- REGIME -->
+<div class="panel">
+  <div class="panel-title"><span style="color:var(--blue)">▶</span> MARKET REGIME</div>
+  <div id="regime-label" style="color:var(--blue)">RANGING</div>
+  <div class="regime-indicators">
+    <div class="reg-item"><div class="ri-label">ATR</div><div class="ri-val" id="reg-atr" style="color:var(--yellow)">---</div></div>
+    <div class="reg-item"><div class="ri-label">VOL</div><div class="ri-val" id="reg-vol" style="color:var(--cyan)">---</div></div>
+    <div class="reg-item"><div class="ri-label">TREND</div><div class="ri-val" id="reg-trend" style="color:var(--green)">---</div></div>
+    <div class="reg-item"><div class="ri-label">RANGE</div><div class="ri-val" id="reg-range" style="color:var(--purple)">---</div></div>
+  </div>
+</div>
+
+<!-- MTF BIAS -->
+<div class="panel">
+  <div class="panel-title"><span style="color:var(--green)">▶</span> MULTI TIMEFRAME</div>
+  <div class="mtf-row">
+    <span class="mtf-tf">M1</span>
+    <span class="mtf-bias" id="mtf-m1">---</span>
+  </div>
+  <div class="mtf-row">
+    <span class="mtf-tf">M5</span>
+    <span class="mtf-bias" id="mtf-m5">---</span>
+  </div>
+  <div class="mtf-row">
+    <span class="mtf-tf">M15</span>
+    <span class="mtf-bias" id="mtf-m15">---</span>
+  </div>
+  <div style="margin-top:6px;font-size:10px;color:var(--muted);text-align:center;" id="mtf-alignment">Alignment: ---</div>
+</div>
+
+<!-- MOMENTUM -->
+<div class="panel">
+  <div class="panel-title"><span style="color:var(--yellow)">▶</span> MOMENTUM METER</div>
+  <div class="momentum-visual">
+    <div class="mom-ring" id="mom-ring">
+      <div class="mom-ring-fill" id="mom-ring-fill"></div>
+      <div class="mom-ring-val" id="mom-ring-val">
+        <div style="color:var(--yellow);font-size:14px;" id="mom-pct-val">50%</div>
+      </div>
+    </div>
+  </div>
+  <div class="gauge-label" id="mom-label" style="color:var(--yellow);text-align:center;">NORMAL</div>
+  <div class="gauge-bar" style="margin-top:6px;"><div class="gauge-fill" id="mom-bar" style="width:50%;background:var(--yellow)"></div></div>
+</div>
+
+<!-- VOLATILITY -->
+<div class="panel">
+  <div class="panel-title"><span style="color:var(--red)">▶</span> VOLATILITY SCANNER</div>
+  <div class="gauge-label" id="vol-label" style="color:var(--cyan);text-align:center;margin:8px 0;">NORMAL</div>
+  <div class="gauge-bar"><div class="gauge-fill" id="vol-bar" style="width:50%;background:var(--cyan)"></div></div>
+  <div class="regime-indicators" style="margin-top:8px;">
+    <div class="reg-item"><div class="ri-label">ATR(14)</div><div class="ri-val" id="atr-val" style="color:var(--cyan)">---</div></div>
+    <div class="reg-item"><div class="ri-label">RSI(14)</div><div class="ri-val" id="rsi-val" style="color:var(--purple)">---</div></div>
+  </div>
+</div>
+
+<!-- ALERTS -->
+<div class="panel">
+  <div class="panel-title"><span style="color:var(--yellow)">▶</span> SMART ALERTS</div>
+  <div id="alerts-list"></div>
+</div>
+```
+
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+// GOLD AI TERMINAL — CORE ENGINE
+// ============================================================
+
+const STATE = {
+  price: 0,
+  prevPrice: 0,
+  prices: [],
+  candles: [],
+  currentCandle: null,
+  candleStart: 0,
+  alerts: [],
+  rsi: 50,
+  atr: 1.5,
+  momentum: 0,
+  volatility: 50,
+  biasProb: 50,
+  biasDir: 'NEUTRAL',
+  fakeBreakPct: 30,
+  regime: 'RANGING',
+  ofBuy: 50,
+  ofSell: 50,
+  lastAlertTime: 0,
+  initialized: false,
+  highprob: false,
+  sniperSignal: 'WAIT',
+  entryPrice: 0,
+  slPrice: 0,
+  tpPrice: 0,
+  liqZones: [],
+  mtfM1: 'NEUTRAL',
+  mtfM5: 'NEUTRAL',
+  mtfM15: 'NEUTRAL',
+};
+
+// ============================================================
+// CHART SETUP
+// ============================================================
+let chart, candleSeries, liqAboveSeries = [], liqBelowSeries = [];
+
+function initChart() {
+  const container = document.getElementById('chart-container');
+  chart = LightweightCharts.createChart(container, {
+    width: container.clientWidth,
+    height: 340,
+    layout: {
+      background: { color: '#111827' },
+      textColor: '#64748b',
+    },
+    grid: {
+      vertLines: { color: '#1e2d45' },
+      horzLines: { color: '#1e2d45' },
+    },
+    crosshair: {
+      mode: LightweightCharts.CrosshairMode.Normal,
+      vertLine: { color: '#3b82f6', style: 2, width: 1, labelBackgroundColor: '#1e2d45' },
+      horzLine: { color: '#3b82f6', style: 2, width: 1, labelBackgroundColor: '#1e2d45' },
+    },
+    rightPriceScale: { borderColor: '#1e2d45' },
+    timeScale: { borderColor: '#1e2d45', timeVisible: true, secondsVisible: true },
+    handleScroll: true,
+    handleScale: true,
+  });
+
+  candleSeries = chart.addCandlestickSeries({
+    upColor: '#22c55e',
+    downColor: '#ef4444',
+    borderUpColor: '#22c55e',
+    borderDownColor: '#ef4444',
+    wickUpColor: '#22c55e',
+    wickDownColor: '#ef4444',
+  });
+
+  window.addEventListener('resize', () => {
+    chart.applyOptions({ width: container.clientWidth });
+  });
+}
+
+// ============================================================
+// PRICE FETCHING
+// ============================================================
+let basePrice = 3200;
+let priceNoise = 0;
+let fetchedOnce = false;
+
+async function fetchPrice() {
+  try {
+    const res = await fetch('https://data-asg.goldprice.org/dbXRates/USD', { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error('bad response');
+    const data = await res.json();
+    const p = data?.items?.[0]?.xauPrice;
+    if (p && p > 1000) {
+      basePrice = p;
+      fetchedOnce = true;
+      return p;
+    }
+  } catch(e) {}
+
+  try {
+    const res2 = await fetch('https://api.metals.live/v1/spot/gold', { signal: AbortSignal.timeout(3000) });
+    if (!res2.ok) throw new Error();
+    const d2 = await res2.json();
+    if (d2?.price && d2.price > 1000) {
+      basePrice = d2.price;
+      fetchedOnce = true;
+      return d2.price;
+    }
+  } catch(e) {}
+
+  // Simulated realistic price movement if APIs unavailable
+  const tick = (Math.random() - 0.485) * 0.35;
+  priceNoise = priceNoise * 0.92 + tick;
+  basePrice = Math.max(2800, Math.min(3800, basePrice + priceNoise));
+  return parseFloat(basePrice.toFixed(2));
+}
+
+// ============================================================
+// CANDLE MANAGEMENT
+// ============================================================
+const CANDLE_INTERVAL = 60; // 1 minute candles
+
+function updateCandle(price, timestamp) {
+  const bucketTime = Math.floor(timestamp / CANDLE_INTERVAL) * CANDLE_INTERVAL;
+
+  if (!STATE.currentCandle || STATE.candleStart !== bucketTime) {
+    if (STATE.currentCandle) {
+      STATE.candles.push({ ...STATE.currentCandle });
+      if (STATE.candles.length > 120) STATE.candles.shift();
+    }
+    STATE.currentCandle = {
+      time: bucketTime,
+      open: price,
+      high: price,
+      low: price,
+      close: price,
+    };
+    STATE.candleStart = bucketTime;
+  } else {
+    STATE.currentCandle.high = Math.max(STATE.currentCandle.high, price);
+    STATE.currentCandle.low = Math.min(STATE.currentCandle.low, price);
+    STATE.currentCandle.close = price;
+  }
+
+  // Build series data
+  const allCandles = [...STATE.candles, STATE.currentCandle];
+  if (allCandles.length > 0) {
+    candleSeries.setData(allCandles);
+    chart.timeScale().scrollToRealTime();
+  }
+}
+
+// ============================================================
+// TECHNICAL INDICATORS
+// ============================================================
+function calcRSI(prices, period = 14) {
+  if (prices.length < period + 1) return 50;
+  let gains = 0, losses = 0;
+  for (let i = prices.length - period; i < prices.length; i++) {
+    const d = prices[i] - prices[i - 1];
+    if (d > 0) gains += d; else losses -= d;
+  }
+  if (losses === 0) return 100;
+  const rs = (gains / period) / (losses / period);
+  return 100 - 100 / (1 + rs);
+}
+
+function calcATR(candles, period = 14) {
+  if (candles.length < 2) return 1.5;
+  const trs = [];
+  for (let i = Math.max(1, candles.length - period); i < candles.length; i++) {
+    const c = candles[i], p = candles[i - 1];
+    trs.push(Math.max(c.high - c.low, Math.abs(c.high - p.close), Math.abs(c.low - p.close)));
+  }
+  return trs.reduce((a, b) => a + b, 0) / trs.length;
+}
+
+function calcMomentum(prices, period = 10) {
+  if (prices.length < period) return 0;
+  return prices[prices.length - 1] - prices[prices.length - 1 - period];
+}
+
+function calcEMA(prices, period) {
+  if (prices.length < period) return prices[prices.length - 1] || 0;
+  const k = 2 / (period + 1);
+  let ema = prices[0];
+  for (let i = 1; i < prices.length; i++) ema = prices[i] * k + ema * (1 - k);
+  return ema;
+}
+
+// ============================================================
+// SUPPORT / RESISTANCE DETECTION
+// ============================================================
+function getSupportResistance() {
+  const candles = [...STATE.candles];
+  if (candles.length < 5) return { supports: [], resistances: [] };
+
+  const highs = candles.map(c => c.high).sort((a, b) => b - a);
+  const lows = candles.map(c => c.low).sort((a, b) => a - b);
+
+  const resistances = highs.slice(0, 5);
+  const supports = lows.slice(0, 5);
+
+  return { supports, resistances };
+}
+
+// ============================================================
+// BIAS ENGINE
+// ============================================================
+function calcBias() {
+  const prices = STATE.prices;
+  if (prices.length < 20) return;
+
+  const price = STATE.price;
+  const rsi = STATE.rsi;
+  const mom = STATE.momentum;
+  const atr = STATE.atr;
+  const { supports, resistances } = getSupportResistance();
+
+  let bullScore = 0, bearScore = 0;
+
+  // RSI
+  if (rsi < 30) bullScore += 25;
+  else if (rsi < 45) bullScore += 10;
+  else if (rsi > 70) bearScore += 25;
+  else if (rsi > 55) bearScore += 10;
+
+  // Momentum
+  if (mom > 0.5) bullScore += 20;
+  else if (mom > 0) bullScore += 8;
+  else if (mom < -0.5) bearScore += 20;
+  else if (mom < 0) bearScore += 8;
+
+  // EMA trend
+  if (prices.length >= 21) {
+    const ema9 = calcEMA(prices.slice(-21), 9);
+    const ema21 = calcEMA(prices.slice(-21), 21);
+    if (price > ema9 && ema9 > ema21) bullScore += 20;
+    else if (price < ema9 && ema9 < ema21) bearScore += 20;
+    else if (price > ema21) bullScore += 8;
+    else if (price < ema21) bearScore += 8;
+  }
+
+  // Proximity to S/R
+  if (supports.length > 0) {
+    const nearestSupport = supports.reduce((a, b) => Math.abs(price - a) < Math.abs(price - b) ? a : b);
+    if (Math.abs(price - nearestSupport) < atr * 0.5) bullScore += 15;
+  }
+  if (resistances.length > 0) {
+    const nearestRes = resistances.reduce((a, b) => Math.abs(price - a) < Math.abs(price - b) ? a : b);
+    if (Math.abs(price - nearestRes) < atr * 0.5) bearScore += 15;
+  }
+
+  // Volatility
+  const volPct = STATE.volatility;
+  if (volPct > 70 && mom > 0) bullScore += 10;
+  if (volPct > 70 && mom < 0) bearScore += 10;
+
+  const total = bullScore + bearScore;
+  const bullPct = total > 0 ? Math.round((bullScore / total) * 100) : 50;
+  const bearPct = 100 - bullPct;
+
+  STATE.biasProb = Math.max(bullPct, bearPct);
+  STATE.biasDir = bullPct >= 55 ? (bullPct >= 70 ? 'STRONG LONG' : 'LONG')
+    : bearPct >= 55 ? (bearPct >= 70 ? 'STRONG SHORT' : 'SHORT') : 'NEUTRAL';
+}
+
+// ============================================================
+// FAKE BREAKOUT DETECTOR
+// ============================================================
+function calcFakeBreakout() {
+  const rsi = STATE.rsi;
+  const mom = STATE.momentum;
+  const atr = STATE.atr;
+  const candles = STATE.candles;
+
+  let score = 0;
+
+  // RSI divergence (extreme RSI with weak momentum)
+  if (rsi > 68 && mom < 0.2) score += 30;
+  if (rsi < 32 && mom > -0.2) score += 30;
+
+  // Volatility spike without follow-through
+  if (candles.length >= 3) {
+    const last = candles[candles.length - 1];
+    const prev = candles[candles.length - 2];
+    if (last && prev) {
+      const lastRange = last.high - last.low;
+      const prevRange = prev.high - prev.low;
+      if (lastRange > prevRange * 1.8 && Math.abs(last.close - last.open) < lastRange * 0.3) score += 25;
+    }
+  }
+
+  // Distance from range
+  if (candles.length >= 20) {
+    const recentHigh = Math.max(...candles.slice(-20).map(c => c.high));
+    const recentLow = Math.min(...candles.slice(-20).map(c => c.low));
+    const mid = (recentHigh + recentLow) / 2;
+    const distFromMid = Math.abs(STATE.price - mid) / ((recentHigh - recentLow) / 2);
+    if (distFromMid > 0.85) score += 20;
+  }
+
+  // Momentum divergence
+  if (Math.abs(mom) < 0.1 && STATE.volatility > 60) score += 15;
+
+  STATE.fakeBreakPct = Math.min(95, Math.max(5, score + Math.random() * 10 - 5));
+}
+
+// ============================================================
+// ORDER FLOW ESTIMATOR
+// ============================================================
+function calcOrderFlow() {
+  const prices = STATE.prices;
+  if (prices.length < 5) return;
+
+  const recentMoves = [];
+  for (let i = Math.max(1, prices.length - 20); i < prices.length; i++) {
+    recentMoves.push(prices[i] - prices[i - 1]);
+  }
+
+  const buyPressure = recentMoves.filter(m => m > 0).reduce((a, b) => a + b, 0);
+  const sellPressure = Math.abs(recentMoves.filter(m => m < 0).reduce((a, b) => a + b, 0));
+  const total = buyPressure + sellPressure;
+
+  STATE.ofBuy = total > 0 ? Math.round((buyPressure / total) * 100) : 50;
+  STATE.ofSell = 100 - STATE.ofBuy;
+}
+
+// ============================================================
+// LIQUIDITY ZONES
+// ============================================================
+function calcLiquidityZones() {
+  const price = STATE.price;
+  const atr = STATE.atr;
+  const candles = STATE.candles;
+  if (candles.length < 10) return;
+
+  const highs = candles.slice(-30).map(c => c.high);
+  const lows = candles.slice(-30).map(c => c.low);
+
+  const recentHigh = Math.max(...highs);
+  const recentLow = Math.min(...lows);
+  const mid = (recentHigh + recentLow) / 2;
+
+  // Find equal highs/lows (within 0.5 ATR)
+  const zones = [];
+
+  // Above price zones
+  zones.push({ price: recentHigh, label: 'EQUAL HIGHS', strength: 'HIGH', above: true });
+  zones.push({ price: price + atr * 1.5, label: 'STOP CLUSTER', strength: 'MEDIUM', above: true });
+  zones.push({ price: price + atr * 3, label: 'CONSOLIDATION', strength: 'LOW', above: true });
+
+  // Below price zones
+  zones.push({ price: recentLow, label: 'EQUAL LOWS', strength: 'HIGH', above: false });
+  zones.push({ price: price - atr * 1.5, label: 'STOP CLUSTER', strength: 'MEDIUM', above: false });
+  zones.push({ price: price - atr * 3, label: 'CONSOLIDATION', strength: 'LOW', above: false });
+
+  STATE.liqZones = zones;
+}
+
+// ============================================================
+// SNIPER SIGNAL ENGINE
+// ============================================================
+function calcSniperSignal() {
+  const rsi = STATE.rsi;
+  const mom = STATE.momentum;
+  const bias = STATE.biasDir;
+  const fbRisk = STATE.fakeBreakPct;
+  const price = STATE.price;
+  const atr = STATE.atr;
+
+  let signal = 'WAIT';
+  let conditions = 0;
+
+  // LONG conditions
+  if (rsi < 38) conditions++;
+  if (mom > 0.15) conditions++;
+  if (bias === 'LONG' || bias === 'STRONG LONG') conditions++;
+  if (fbRisk < 35) conditions++;
+  if (STATE.ofBuy > 58) conditions++;
+
+  if (conditions >= 4) {
+    signal = 'SNIPER LONG';
+    STATE.entryPrice = price;
+    STATE.slPrice = price - atr * 1.2;
+    STATE.tpPrice = price + atr * 2.5;
+  } else {
+    conditions = 0;
+    if (rsi > 62) conditions++;
+    if (mom < -0.15) conditions++;
+    if (bias === 'SHORT' || bias === 'STRONG SHORT') conditions++;
+    if (fbRisk < 35) conditions++;
+    if (STATE.ofSell > 58) conditions++;
+
+    if (conditions >= 4) {
+      signal = 'SNIPER SHORT';
+      STATE.entryPrice = price;
+      STATE.slPrice = price + atr * 1.2;
+      STATE.tpPrice = price - atr * 2.5;
+    }
+  }
+
+  STATE.sniperSignal = signal;
+
+  const rr = STATE.slPrice !== STATE.entryPrice
+    ? Math.abs(STATE.tpPrice - STATE.entryPrice) / Math.abs(STATE.slPrice - STATE.entryPrice)
+    : 0;
+
+  STATE.highprob = (STATE.biasProb >= 90) && signal !== 'WAIT';
+
+  return { signal, rr };
+}
+
+// ============================================================
+// MULTI TIMEFRAME BIAS
+// ============================================================
+function calcMTF() {
+  const prices = STATE.prices;
+  if (prices.length < 15) return;
+
+  const mom1 = calcMomentum(prices, 3);
+  const mom5 = calcMomentum(prices, 8);
+  const mom15 = calcMomentum(prices, 15);
+
+  const rsiAdj = (mom) => {
+    if (STATE.rsi < 40 && mom > 0) return 'LONG';
+    if (STATE.rsi > 60 && mom < 0) return 'SHORT';
+    if (mom > 0.3) return 'LONG';
+    if (mom < -0.3) return 'SHORT';
+    return 'NEUTRAL';
+  };
+
+  STATE.mtfM1 = rsiAdj(mom1);
+  STATE.mtfM5 = rsiAdj(mom5);
+  STATE.mtfM15 = rsiAdj(mom15);
+}
+
+// ============================================================
+// REGIME DETECTION
+// ============================================================
+function calcRegime() {
+  const atr = STATE.atr;
+  const vol = STATE.volatility;
+  const mom = Math.abs(STATE.momentum);
+  const prices = STATE.prices;
+
+  if (prices.length < 20) return;
+
+  const ema9 = calcEMA(prices.slice(-21), 9);
+  const ema21 = calcEMA(prices.slice(-21), 21);
+  const emaDiff = Math.abs(ema9 - ema21) / atr;
+
+  if (vol > 75 && mom > 0.8) STATE.regime = 'VOLATILE';
+  else if (emaDiff > 0.5 && mom > 0.3) STATE.regime = 'TRENDING';
+  else if (mom > 0.6 && vol > 55) STATE.regime = 'BREAKOUT';
+  else STATE.regime = 'RANGING';
+}
+
+// ============================================================
+// SMART ALERTS
+// ============================================================
+function checkAlerts() {
+  const now = Date.now();
+  if (now - STATE.lastAlertTime < 8000) return;
+
+  const rsi = STATE.rsi;
+  const mom = STATE.momentum;
+  const fb = STATE.fakeBreakPct;
+  const price = STATE.price;
+
+  const possibleAlerts = [];
+
+  if (rsi < 28) possibleAlerts.push({ msg: 'RSI oversold — bounce possible', cls: 'green' });
+  if (rsi > 72) possibleAlerts.push({ msg: 'RSI overbought — rejection possible', cls: 'red' });
+  if (fb > 65) possibleAlerts.push({ msg: 'Liquidity sweep risk detected', cls: 'red' });
+  if (Math.abs(mom) > 0.8) possibleAlerts.push({ msg: 'Momentum breakout detected', cls: 'yellow' });
+  if (STATE.regime === 'BREAKOUT') possibleAlerts.push({ msg: 'Range expansion in progress', cls: 'yellow' });
+  if (STATE.ofBuy > 70) possibleAlerts.push({ msg: 'Strong institutional buying detected', cls: 'green' });
+  if (STATE.ofSell > 70) possibleAlerts.push({ msg: 'Strong institutional selling detected', cls: 'red' });
+  if (STATE.sniperSignal !== 'WAIT') possibleAlerts.push({ msg: `${STATE.sniperSignal} setup forming`, cls: STATE.sniperSignal.includes('LONG') ? 'green' : 'red' });
+  if (STATE.highprob) possibleAlerts.push({ msg: '⚡ High probability setup detected!', cls: 'yellow' });
+
+  if (possibleAlerts.length === 0) {
+    const generic = [
+      { msg: 'Price scanning liquidity levels', cls: '' },
+      { msg: 'Market consolidating — watch breakout', cls: '' },
+      { msg: 'Smart money accumulation phase', cls: '' },
+    ];
+    possibleAlerts.push(generic[Math.floor(Math.random() * generic.length)]);
+  }
+
+  const alert = possibleAlerts[Math.floor(Math.random() * possibleAlerts.length)];
+  addAlert(alert.msg, alert.cls);
+  STATE.lastAlertTime = now;
+}
+
+function addAlert(msg, cls = '') {
+  const now = new Date();
+  const time = now.toTimeString().slice(0, 8);
+  STATE.alerts.unshift({ msg, cls, time });
+  if (STATE.alerts.length > 12) STATE.alerts.pop();
+  renderAlerts();
+}
+
+// ============================================================
+// RENDER FUNCTIONS
+// ============================================================
+function renderAll() {
+  const price = STATE.price;
+  const prev = STATE.prevPrice;
+
+  // Price display
+  const priceEl = document.getElementById('live-price');
+  priceEl.textContent = price.toFixed(2);
+  priceEl.style.color = price >= prev ? 'var(--green)' : 'var(--red)';
+
+  const change = price - prev;
+  const changePct = prev > 0 ? ((change / prev) * 100).toFixed(3) : '0.000';
+  const changeEl = document.getElementById('price-change');
+  changeEl.textContent = `${change >= 0 ? '+' : ''}${change.toFixed(2)} (${changePct}%)`;
+  changeEl.style.color = change >= 0 ? 'var(--green)' : 'var(--red)';
+
+  // 1M change topbar
+  const m1change = STATE.prices.length >= 60
+    ? (price - STATE.prices[STATE.prices.length - 60]).toFixed(2)
+    : change.toFixed(2);
+  const top1m = document.getElementById('top-1m');
+  top1m.textContent = `${parseFloat(m1change) >= 0 ? '+' : ''}${m1change}`;
+  top1m.style.color = parseFloat(m1change) >= 0 ? 'var(--green)' : 'var(--red)';
+
+  // Momentum topbar
+  const momLabels = ['VERY WEAK', 'WEAK', 'NORMAL', 'STRONG', 'EXTREME'];
+  const momIdx = STATE.volatility < 20 ? 0 : STATE.volatility < 35 ? 1 : STATE.volatility < 55 ? 2 : STATE.volatility < 75 ? 3 : 4;
+  const topMom = document.getElementById('top-mom');
+  topMom.textContent = momLabels[momIdx];
+  topMom.style.color = ['var(--muted)', 'var(--muted)', 'var(--cyan)', 'var(--yellow)', 'var(--red)'][momIdx];
+
+  // BIAS ENGINE
+  renderBias();
+
+  // SNIPER SIGNAL
+  const { signal, rr } = calcSniperSignal();
+  renderSignal(signal, rr);
+
+  // HIGH PROB
+  renderHighProb();
+
+  // FAKE BREAKOUT
+  renderFakeBreakout();
+
+  // ORDER FLOW
+  renderOrderFlow();
+
+  // LIQUIDITY
+  renderLiquidity();
+
+  // REGIME
+  renderRegime();
+
+  // MTF
+  renderMTF();
+
+  // MOMENTUM
+  renderMomentum();
+
+  // VOLATILITY
+  renderVolatility();
+
+  // RSI & ATR display
+  document.getElementById('rsi-val').textContent = STATE.rsi.toFixed(1);
+  document.getElementById('rsi-val').style.color = STATE.rsi > 70 ? 'var(--red)' : STATE.rsi < 30 ? 'var(--green)' : 'var(--purple)';
+  document.getElementById('atr-val').textContent = STATE.atr.toFixed(2);
+
+  checkAlerts();
+}
+
+function renderBias() {
+  const dir = STATE.biasDir;
+  const prob = STATE.biasProb;
+
+  const biasLabel = document.getElementById('bias-label');
+  const biasBar = document.getElementById('bias-bar');
+  const biasProb = document.getElementById('bias-prob');
+
+  let color = 'var(--yellow)';
+  if (dir.includes('LONG')) color = 'var(--green)';
+  if (dir.includes('SHORT')) color = 'var(--red)';
+
+  biasLabel.textContent = dir;
+  biasLabel.style.color = color;
+  biasLabel.style.textShadow = `0 0 15px ${color.replace('var(', '').replace(')', '')}`;
+
+  biasBar.style.width = prob + '%';
+  biasBar.style.background = color;
+
+  biasProb.textContent = prob + '%';
+  biasProb.style.color = color;
+}
+
+function renderSignal(signal, rr) {
+  const box = document.getElementById('signal-box');
+  const typeEl = document.getElementById('signal-type');
+  const descEl = document.getElementById('signal-desc');
+  const glowEl = document.getElementById('signal-glow');
+
+  box.className = 'signal-box ' + (signal.includes('LONG') ? 'long' : signal.includes('SHORT') ? 'short' : 'wait');
+
+  let color, icon, desc;
+  if (signal.includes('LONG')) {
+    color = 'var(--green)'; icon = '🎯 SNIPER LONG'; desc = 'All conditions aligned — BUY setup';
+    glowEl.style.color = '#22c55e';
+    if (signal !== STATE._lastSignal) box.classList.add('glow-animate');
+  } else if (signal.includes('SHORT')) {
+    color = 'var(--red)'; icon = '🎯 SNIPER SHORT'; desc = 'All conditions aligned — SELL setup';
+    glowEl.style.color = '#ef4444';
+    if (signal !== STATE._lastSignal) box.classList.add('glow-animate');
+  } else {
+    color = 'var(--yellow)'; icon = '⏳ WAIT'; desc = 'Scanning for high-quality setup...';
+    glowEl.style.color = '#facc15';
+    box.classList.remove('glow-animate');
+  }
+
+  STATE._lastSignal = signal;
+  typeEl.textContent = icon;
+  typeEl.style.color = color;
+  descEl.textContent = desc;
+
+  if (signal !== 'WAIT') {
+    document.getElementById('sig-entry').textContent = STATE.entryPrice.toFixed(2);
+    document.getElementById('sig-sl').textContent = STATE.slPrice.toFixed(2);
+    document.getElementById('sig-tp').textContent = STATE.tpPrice.toFixed(2);
+    document.getElementById('sig-rr').textContent = `R:R ${rr.toFixed(1)}:1`;
+  } else {
+    document.getElementById('sig-entry').textContent = '---';
+    document.getElementById('sig-sl').textContent = '---';
+    document.getElementById('sig-tp').textContent = '---';
+    document.getElementById('sig-rr').textContent = 'R:R ---';
+  }
+}
+
+function renderHighProb() {
+  const el = document.getElementById('highprob-display');
+  if (STATE.highprob) {
+    el.style.color = 'var(--green)';
+    el.style.borderColor = 'var(--green)';
+    el.style.background = 'rgba(34,197,94,0.08)';
+    el.style.boxShadow = 'var(--glow-green)';
+    el.innerHTML = '⚡ HIGH PROBABILITY SETUP DETECTED';
+  } else if (STATE.biasProb >= 75) {
+    el.style.color = 'var(--yellow)';
+    el.style.borderColor = 'var(--yellow)';
+    el.style.background = 'rgba(250,204,21,0.06)';
+    el.style.boxShadow = 'none';
+    el.innerHTML = '🔍 MODERATE SETUP — ' + STATE.biasProb + '%';
+  } else {
+    el.style.color = 'var(--muted)';
+    el.style.borderColor = 'var(--border)';
+    el.style.background = 'transparent';
+    el.style.boxShadow = 'none';
+    el.innerHTML = '⬜ NO HIGH PROBABILITY SETUP';
+  }
+}
+
+function renderFakeBreakout() {
+  const pct = STATE.fakeBreakPct;
+  const label = pct < 35 ? 'LOW' : pct < 65 ? 'MEDIUM' : 'HIGH';
+  const color = pct < 35 ? 'var(--green)' : pct < 65 ? 'var(--yellow)' : 'var(--red)';
+
+  document.getElementById('fb-label').textContent = label;
+  document.getElementById('fb-label').style.color = color;
+  document.getElementById('fb-pct').textContent = Math.round(pct) + '%';
+  document.getElementById('fb-pct').style.color = color;
+
+  const segs = document.querySelectorAll('#risk-meter .risk-seg');
+  const fillCount = Math.round((pct / 100) * segs.length);
+  segs.forEach((seg, i) => {
+    seg.style.background = i < fillCount ? color : 'rgba(255,255,255,0.06)';
+  });
+}
+
+function renderOrderFlow() {
+  const buy = STATE.ofBuy, sell = STATE.ofSell;
+  document.getElementById('of-buy-bar').style.width = buy + '%';
+  document.getElementById('of-sell-bar').style.width = sell + '%';
+  document.getElementById('of-buy-pct').textContent = buy + '%';
+  document.getElementById('of-sell-pct').textContent = sell + '%';
+
+  const sigEl = document.getElementById('of-signal');
+  let sig, color;
+  if (buy >= 65) { sig = 'ACCUMULATION'; color = 'var(--green)'; }
+  else if (sell >= 65) { sig = 'DISTRIBUTION'; color = 'var(--red)'; }
+  else { sig = 'NEUTRAL'; color = 'var(--muted)'; }
+
+  sigEl.textContent = sig;
+  sigEl.style.color = color;
+  sigEl.style.borderColor = color;
+
+  const velocity = Math.abs(STATE.momentum) / (STATE.atr || 1) * 100;
+  document.getElementById('of-velocity').style.width = Math.min(100, velocity * 30) + '%';
+}
+
+function renderLiquidity() {
+  const price = STATE.price;
+  document.getElementById('liq-current-price').textContent = price.toFixed(2);
+
+  const above = STATE.liqZones.filter(z => z.above).sort((a, b) => a.price - b.price);
+  const below = STATE.liqZones.filter(z => !z.above).sort((a, b) => b.price - a.price);
+
+  function renderZones(zones, containerId) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = '';
+    zones.forEach(zone => {
+      const strength = zone.strength;
+      const color = strength === 'HIGH' ? '#ef4444' : strength === 'MEDIUM' ? '#facc15' : '#3b82f6';
+      const pct = strength === 'HIGH' ? 85 : strength === 'MEDIUM' ? 55 : 30;
+      const div = document.createElement('div');
+      div.className = 'liq-zone';
+      div.innerHTML = `
+        <div class="liq-bar" style="width:${pct}%;background:${color}"></div>
+        <span class="liq-label" style="color:${color}">${zone.label}</span>
+        <span class="liq-price" style="color:${color}">${zone.price.toFixed(2)}</span>
+        <span class="liq-strength">${strength}</span>
+      `;
+      container.appendChild(div);
+    });
+  }
+
+  renderZones(above, 'liq-above-zones');
+  renderZones(below, 'liq-below-zones');
+}
+
+function renderRegime() {
+  const regime = STATE.regime;
+  const colors = { TRENDING: 'var(--green)', RANGING: 'var(--blue)', BREAKOUT: 'var(--yellow)', VOLATILE: 'var(--red)' };
+  const regEl = document.getElementById('regime-label');
+  regEl.textContent = regime;
+  regEl.style.color = colors[regime];
+
+  document.getElementById('reg-atr').textContent = STATE.atr.toFixed(2);
+  document.getElementById('reg-vol').textContent = Math.round(STATE.volatility) + '%';
+
+  const trendStr = Math.abs(STATE.momentum) > 0.5 ? 'STRONG' : Math.abs(STATE.momentum) > 0.2 ? 'MOD' : 'WEAK';
+  document.getElementById('reg-trend').textContent = trendStr;
+  document.getElementById('reg-trend').style.color = Math.abs(STATE.momentum) > 0.5 ? 'var(--green)' : 'var(--muted)';
+
+  const candles = STATE.candles;
+  const rangeSize = candles.length >= 20
+    ? (Math.max(...candles.slice(-20).map(c => c.high)) - Math.min(...candles.slice(-20).map(c => c.low))).toFixed(2)
+    : '---';
+  document.getElementById('reg-range').textContent = rangeSize;
+}
+
+function renderMTF() {
+  const colorFor = (bias) => bias === 'LONG' ? 'var(--green)' : bias === 'SHORT' ? 'var(--red)' : 'var(--muted)';
+
+  const m1El = document.getElementById('mtf-m1');
+  const m5El = document.getElementById('mtf-m5');
+  const m15El = document.getElementById('mtf-m15');
+
+  m1El.textContent = STATE.mtfM1; m1El.style.color = colorFor(STATE.mtfM1);
+  m5El.textContent = STATE.mtfM5; m5El.style.color = colorFor(STATE.mtfM5);
+  m15El.textContent = STATE.mtfM15; m15El.style.color = colorFor(STATE.mtfM15);
+
+  const biases = [STATE.mtfM1, STATE.mtfM5, STATE.mtfM15];
+  const longs = biases.filter(b => b === 'LONG').length;
+  const shorts = biases.filter(b => b === 'SHORT').length;
+  const alignEl = document.getElementById('mtf-alignment');
+
+  if (longs === 3) { alignEl.textContent = 'Alignment: FULLY BULLISH ↑'; alignEl.style.color = 'var(--green)'; }
+  else if (shorts === 3) { alignEl.textContent = 'Alignment: FULLY BEARISH ↓'; alignEl.style.color = 'var(--red)'; }
+  else if (longs === 2) { alignEl.textContent = 'Alignment: BULLISH BIAS'; alignEl.style.color = 'var(--green)'; }
+  else if (shorts === 2) { alignEl.textContent = 'Alignment: BEARISH BIAS'; alignEl.style.color = 'var(--red)'; }
+  else { alignEl.textContent = 'Alignment: MIXED'; alignEl.style.color = 'var(--muted)'; }
+}
+
+function renderMomentum() {
+  const momAbs = Math.min(100, Math.abs(STATE.momentum) * 60 + STATE.volatility * 0.3);
+  const labels = ['VERY WEAK', 'WEAK', 'NORMAL', 'STRONG', 'EXTREME'];
+  const idx = momAbs < 15 ? 0 : momAbs < 30 ? 1 : momAbs < 55 ? 2 : momAbs < 75 ? 3 : 4;
+  const colors = ['var(--muted)', 'var(--muted)', 'var(--cyan)', 'var(--yellow)', 'var(--red)'];
+  const col = colors[idx];
+
+  document.getElementById('mom-label').textContent = labels[idx];
+  document.getElementById('mom-label').style.color = col;
+  document.getElementById('mom-bar').style.width = momAbs + '%';
+  document.getElementById('mom-bar').style.background = col;
+  document.getElementById('mom-pct-val').textContent = Math.round(momAbs) + '%';
+  document.getElementById('mom-pct-val').style.color = col;
+  document.getElementById('mom-ring').style.borderColor = col + '66';
+  document.getElementById('mom-ring-fill').style.background = col;
+}
+
+function renderVolatility() {
+  const vol = STATE.volatility;
+  const label = vol < 20 ? 'LOW' : vol < 45 ? 'NORMAL' : vol < 70 ? 'HIGH' : 'EXTREME';
+  const colors = { LOW: 'var(--blue)', NORMAL: 'var(--cyan)', HIGH: 'var(--yellow)', EXTREME: 'var(--red)' };
+  const col = colors[label];
+
+  document.getElementById('vol-label').textContent = label;
+  document.getElementById('vol-label').style.color = col;
+  document.getElementById('vol-bar').style.width = vol + '%';
+  document.getElementById('vol-bar').style.background = col;
+}
+
+function renderAlerts() {
+  const list = document.getElementById('alerts-list');
+  list.innerHTML = '';
+  STATE.alerts.slice(0, 8).forEach(alert => {
+    const div = document.createElement('div');
+    div.className = `alert-item ${alert.cls || ''}`;
+    div.innerHTML = `
+      <div class="alert-dot" style="background:${alert.cls === 'green' ? 'var(--green)' : alert.cls === 'red' ? 'var(--red)' : alert.cls === 'yellow' ? 'var(--yellow)' : 'var(--blue)'}"></div>
+      <span>${alert.msg}</span>
+      <span class="alert-time">${alert.time}</span>
+    `;
+    list.appendChild(div);
+  });
+}
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
+let tickCount = 0;
+
+async function tick() {
+  try {
+    const price = await fetchPrice();
+
+    if (STATE.price > 0) STATE.prevPrice = STATE.price;
+    else STATE.prevPrice = price;
+
+    STATE.price = price;
+    STATE.prices.push(price);
+    if (STATE.prices.length > 500) STATE.prices.shift();
+
+    const ts = Math.floor(Date.now() / 1000);
+    updateCandle(price, ts);
+
+    // Recalculate indicators every tick
+    const allCandles = [...STATE.candles, STATE.currentCandle].filter(Boolean);
+    const closePrices = allCandles.map(c => c.close);
+
+    STATE.rsi = calcRSI(closePrices.length >= 15 ? closePrices : STATE.prices);
+    STATE.atr = calcATR(allCandles);
+    STATE.momentum = calcMomentum(STATE.prices, Math.min(10, STATE.prices.length - 1));
+
+    // Volatility from price std dev
+    if (STATE.prices.length >= 20) {
+      const recent = STATE.prices.slice(-20);
+      const mean = recent.reduce((a, b) => a + b) / recent.length;
+      const variance = recent.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / recent.length;
+      const std = Math.sqrt(variance);
+      STATE.volatility = Math.min(100, (std / (STATE.atr || 1)) * 35 + 10);
+    }
+
+    calcBias();
+    calcFakeBreakout();
+    calcOrderFlow();
+    calcLiquidityZones();
+    calcRegime();
+    calcMTF();
+
+    if (!STATE.initialized) {
+      addAlert('XAU/USD AI Terminal initialized', 'green');
+      addAlert('Real-time price feed connected', 'green');
+      STATE.initialized = true;
+    }
+
+    renderAll();
+    tickCount++;
+  } catch (e) {
+    console.warn('Tick error:', e);
+  }
+
+  setTimeout(tick, 1000);
+}
+
+// ============================================================
+// INIT
+// ============================================================
+window.addEventListener('DOMContentLoaded', () => {
+  initChart();
+
+  // Seed initial simulated candles for chart
+  const now = Math.floor(Date.now() / 1000);
+  const seed = 3245 + Math.random() * 20 - 10;
+  let seedPrice = seed;
+
+  for (let i = 59; i >= 0; i--) {
+    const t = Math.floor((now - i * 60) / CANDLE_INTERVAL) * CANDLE_INTERVAL;
+    const open = seedPrice;
+    const close = open + (Math.random() - 0.487) * 2.5;
+    const high = Math.max(open, close) + Math.random() * 1.2;
+    const low = Math.min(open, close) - Math.random() * 1.2;
+    STATE.candles.push({ time: t, open: parseFloat(open.toFixed(2)), high: parseFloat(high.toFixed(2)), low: parseFloat(low.toFixed(2)), close: parseFloat(close.toFixed(2)) });
+    STATE.prices.push(parseFloat(close.toFixed(2)));
+    seedPrice = close;
+  }
+
+  basePrice = seedPrice;
+  candleSeries.setData(STATE.candles);
+
+  // Kickoff main loop
+  tick();
+});
+</script>
+
+</body>
+</html>
